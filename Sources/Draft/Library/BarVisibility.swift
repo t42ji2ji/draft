@@ -6,6 +6,8 @@ final class BarVisibility: NSResponder {
     // `TitlebarVisibility`: 0 fade, 1 always. `ToolbarVisibility` (bottom bar): 0 fade, 1 always, 2 hide.
     static var titlebarSetting: Int { min(UserDefaults.standard.integer(forKey: "TitlebarVisibility"), 1) }
     static var bottomBarSetting: Int { min(max(UserDefaults.standard.integer(forKey: "ToolbarVisibility"), 0), 2) }
+    // Draft setting, off by default: with the library open, typing leaves both bars alone.
+    static var keepBarsWithLibrary: Bool { UserDefaults.standard.bool(forKey: "KeepBarsWithLibrary") }
 
     private weak var window: NSWindow?
     private let bottomBar: NSView
@@ -52,11 +54,10 @@ final class BarVisibility: NSResponder {
     @objc private func scrollStarted() { hide(pointerAware: true) }
 
     private func hide(pointerAware: Bool) {
-        guard let window else { return }
+        guard let window, libraryCollapsed() || !Self.keepBarsWithLibrary else { return }
         let point = window.mouseLocationOutsideOfEventStream
         if Self.bottomBarSetting == 0, !(pointerAware && inBottomZone(point)) { setBottomHidden(true) }
-        // With the library open, the title bar stays.
-        if Self.titlebarSetting == 0, libraryCollapsed(), !(pointerAware && inTopZone(point)),
+        if Self.titlebarSetting == 0, !(pointerAware && inTopZone(point)),
            !window.styleMask.contains(.fullScreen), window.attachedSheet == nil, !scrollView.isFindBarVisible,
            NSEvent.pressedMouseButtons & 1 == 0 {
             setTitlebarHidden(true)

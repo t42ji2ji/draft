@@ -30,21 +30,23 @@ final class EditorTextView: NSTextView {
     private var editorLayoutManager: EditorLayoutManager? { layoutManager as? EditorLayoutManager }
     static let tabWidth = 2      // iA defaults: tab width 2, indent width 4, indent with tabs
 
-    // The outline, the format bar and the show-outline button lie over the text. As first responder the text gets every
-    // mouse move and would set the I-beam over them; there it leaves the cursor to them.
+    // The outline, the format bar, the show-outline button and the selection button lie over the text. As first responder
+    // the text gets every mouse move and would set the I-beam over them; there it leaves the cursor to them.
     override func mouseMoved(with event: NSEvent) {
         guard !isCovered(at: event.locationInWindow) else { return }
+        if toggle(at: event.locationInWindow) != nil { return NSCursor.pointingHand.set() }   // a diagram's Diagram · Source · Both
         super.mouseMoved(with: event)
     }
 
     override func cursorUpdate(with event: NSEvent) {
         guard !isCovered(at: event.locationInWindow) else { return }
+        if toggle(at: event.locationInWindow) != nil { return NSCursor.pointingHand.set() }
         super.cursorUpdate(with: event)
     }
 
     private func isCovered(at point: NSPoint) -> Bool {
         guard let content = window?.contentView, let hit = content.hitTest(content.superview?.convert(point, from: nil) ?? point) else { return false }
-        return !hit.isDescendant(of: self)
+        return hit !== self   // also its own subviews, like the selection button
     }
 
     func configure() {
@@ -454,14 +456,20 @@ final class EditorTextView: NSTextView {
         editorLayoutManager?.diagrams.first { $0.collapsed && location >= $0.block.location && location <= NSMaxRange($0.block) }
     }
 
-    override func mouseDown(with event: NSEvent) {
-        let point = convert(event.locationInWindow, from: nil)
+    private func toggle(at windowPoint: NSPoint) -> (rect: NSRect, block: Int, mode: EditorLayoutManager.Diagram.Mode)? {
+        let point = convert(windowPoint, from: nil)
         let inContainer = NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
-        if let toggle = editorLayoutManager?.toggles.first(where: { $0.rect.contains(inContainer) }) {
-            diagramModes[toggle.block] = toggle.mode
-            return updateDiagrams()
-        }
-        super.mouseDown(with: event)
+        return editorLayoutManager?.toggles.first { $0.rect.contains(inContainer) }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard let toggle = toggle(at: event.locationInWindow) else { return super.mouseDown(with: event) }
+        diagramModes[toggle.block] = toggle.mode
+        // The block's new height resizes the view, and AppKit then scrolls to the caret, which may be far away.
+        holdingScroll = true
+        updateDiagrams()
+        holdingScroll = false
+        recolor()   // now, not next pass: otherwise one frame shows the source over the diagram, or no source at all
     }
 
     // Shows the markers of `span` (nil: hides them again).
@@ -752,7 +760,9 @@ final class EditorTextView: NSTextView {
         scrollView.reflectScrolledClipView(scrollView.contentView)
     }
 
+    private var holdingScroll = false
     override func scrollRangeToVisible(_ range: NSRange) {
+        guard !holdingScroll else { return }
         if typewriter != nil { centerCaret(animated: true) } else { super.scrollRangeToVisible(range) }
     }
 

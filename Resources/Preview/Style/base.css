@@ -348,6 +348,10 @@ li > :is(p, pre, figure, img) {
     margin-top: 0;
 }
 
+dt {
+    font-weight: 700;
+}
+
 dd {
     margin-left: 2.2222rem;
 }
@@ -411,6 +415,42 @@ blockquote > :is(h1, h2, h3, h4, h5):first-child {
     margin-top: var(--quote-heading-above);
     padding-top: var(--quote-heading-padding);
 }
+
+/* GitHub's alerts, > [!NOTE] … (PreviewRenderer), with github-markdown-css's colours. */
+.markdown-alert {
+    margin: var(--space) auto 0;
+    padding-left: var(--quote-padding);
+    border-left: 0.25em solid var(--alert);
+}
+
+.markdown-alert > :first-child { margin-top: 0; }
+
+.markdown-alert-title {
+    display: flex;
+    align-items: center;
+    font-weight: 600;
+    color: var(--alert);
+}
+
+.markdown-alert-title + * { margin-top: 0; }
+
+.markdown-alert-title .octicon {
+    width: 1em;
+    height: 1em;
+    margin-right: 0.5em;
+    fill: currentColor;
+}
+
+.markdown-alert-note { --alert: #0969da; }
+.markdown-alert-tip { --alert: #1a7f37; }
+.markdown-alert-important { --alert: #8250df; }
+.markdown-alert-warning { --alert: #9a6700; }
+.markdown-alert-caution { --alert: #d1242f; }
+.night-mode .markdown-alert-note { --alert: #4493f8; }
+.night-mode .markdown-alert-tip { --alert: #3fb950; }
+.night-mode .markdown-alert-important { --alert: #ab7df8; }
+.night-mode .markdown-alert-warning { --alert: #d29922; }
+.night-mode .markdown-alert-caution { --alert: #f85149; }
 
 
 /* ── Rules, figures, tables ───────────────────────────────────────────────── */

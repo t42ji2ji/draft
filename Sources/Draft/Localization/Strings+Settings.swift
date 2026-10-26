@@ -17,6 +17,7 @@ extension L10n {
         "Chinese emphasis:": "中文強調：",
         "Language:": "語言：",
         "Follow System": "跟隨系統",
+        "Keep bars while typing with the sidebar open": "側邊欄開著時，打字不隱藏介面",
 
         // Settings.Typeface, Highlight, CJKEmphasis
         "Monospaced": "等寬",

@@ -23,7 +23,7 @@ final class LibraryWindowController: NSWindowController, NSWindowDelegate, NSTex
     private var outlineLeading: NSLayoutConstraint!
     private static let outlineHiddenKey = "OutlineHidden"
     private let assistant = AssistantViewController()
-    private let selectionButton = HandButton(title: "", target: nil, action: nil)   // floats above a selection
+    private let selectionButton = SelectionButton(title: "", target: nil, action: nil)   // floats above a selection
     private let editor = NSViewController()
     private let scrollView = NSScrollView()
     let formatBar = FormatBar()
@@ -245,13 +245,13 @@ final class LibraryWindowController: NSWindowController, NSWindowDelegate, NSTex
         selectionButton.title = L("Add to Assistant")
         selectionButton.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)
         selectionButton.imagePosition = .imageLeading
-        selectionButton.bezelStyle = .rounded
-        selectionButton.controlSize = .small
+        selectionButton.isBordered = false
         selectionButton.font = .systemFont(ofSize: 11)
         selectionButton.target = self
         selectionButton.action = #selector(addSelectionToAssistant)
         selectionButton.isHidden = true
         selectionButton.sizeToFit()
+        selectionButton.setFrameSize(NSSize(width: selectionButton.frame.width + 16, height: 22))
         textView.addSubview(selectionButton)
         // The outline floats over the page's left margin instead of taking a column, so opening it doesn't move the text.
         let outlineView = outline.view
@@ -1076,6 +1076,18 @@ final class TitleField: NSTextField {
     override func textDidChange(_ notification: Notification) {
         super.textDidChange(notification)
         updateFill()
+    }
+}
+
+// Solid in the page colour, not the system's translucent bezel, so the text under it doesn't show through.
+private final class SelectionButton: HandButton {
+    override func draw(_ dirtyRect: NSRect) {
+        let pill = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 6, yRadius: 6)
+        Theme.background.setFill()
+        pill.fill()
+        LibraryStyle.separator.setStroke()
+        pill.stroke()
+        super.draw(dirtyRect)
     }
 }
 

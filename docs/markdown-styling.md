@@ -60,6 +60,7 @@ The block rules (headings, lists, quotes, code, footnotes, content blocks…) ar
 | Table | no rule, no handler | none: rendered as plain text (monospaced only because Mono is) | — | none | extracted (absence) |
 | Front matter `---` … `---` | no rule; both `---` lines match the horizontal-rule rule; Metadata font context never used in the editor | plain | — | none | extracted (absence) |
 | Definition list `: text`, super/subscript `^` `~` | no handler | plain | — | none | extracted (absence) |
+| Draft additions (2026-10-20, not in iA) | `Markdown.swift` | the alert marker `[!NOTE]` after `>`, a definition's leading `:`, the `~` `^` of `~sub~` `^sup^`, and `:shortcode:`s gemoji knows go secondary | secondary | none | — |
 
 ### Inline elements
 

@@ -18,6 +18,7 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
     private let highlight = NSPopUpButton()
     private let emphasis = NSPopUpButton()
     private let language = NSPopUpButton()
+    private let keepBars = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     private var labels: [(NSTextField, String)] = []   // with their L10n keys, re-read on a language change
     private let previewPane = NSView()
     private let previewScroll = NSScrollView()
@@ -85,6 +86,9 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
         caretReset.action = #selector(resetCaret)
         caretReset.controlSize = .small
         caretReset.refusesFirstResponder = true
+        keepBars.target = self
+        keepBars.action = #selector(changeKeepBars)
+        keepBars.refusesFirstResponder = true
         let caretRow = NSStackView(views: [caret, caretReset])
         caretRow.spacing = 8
 
@@ -107,6 +111,7 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
             [label("Highlight:"), highlight],
             [label("Chinese emphasis:"), emphasis],
             [label("Language:"), language],
+            [NSGridCell.emptyContentView, keepBars],
         ])
         form.rowSpacing = 10
         form.columnSpacing = 10
@@ -169,6 +174,7 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
         guard let window else { return }
         window.title = L("Settings")
         caretReset.title = L("Use Palette's")
+        keepBars.title = L("Keep bars while typing with the sidebar open")
         localFontsHeader.title = L("Fonts on This Mac")
         for (label, key) in labels { label.stringValue = L(key) }
         for (tile, id) in zip(paletteTiles, ["ia"] + Palette.all.map(\.id)) { tile.name = Palette.all.first { $0.id == id }?.title ?? L("System") }
@@ -235,6 +241,7 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
         highlight.selectItem(at: Settings.highlight.rawValue)
         emphasis.selectItem(at: Settings.cjkEmphasis.rawValue)
         language.selectItem(at: L10n.language.rawValue)
+        keepBars.state = BarVisibility.keepBarsWithLibrary ? .on : .off
         caret.color = Settings.caretColor
         caretReset.isEnabled = Settings.customCaretColor != nil
         // The preview takes the palette's light/dark like the library window does.
@@ -282,6 +289,8 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
     @objc private func resetCaret() { Settings.customCaretColor = nil }
     @objc private func changeHighlight() { Settings.highlight = Settings.Highlight(rawValue: highlight.indexOfSelectedItem) ?? .green }
     @objc private func changeEmphasis() { Settings.cjkEmphasis = Settings.CJKEmphasis(rawValue: emphasis.indexOfSelectedItem) ?? .marks }
+
+    @objc private func changeKeepBars() { UserDefaults.standard.set(keepBars.state == .on, forKey: "KeepBarsWithLibrary") }
 
     @objc private func changeLanguage() { L10n.language = L10n.Language(rawValue: language.indexOfSelectedItem) ?? .system }
 

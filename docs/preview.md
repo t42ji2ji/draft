@@ -92,7 +92,10 @@ So Draft uses a small in-repo renderer (`PreviewRenderer.swift`) that follows Mu
 | Feature | Output | Conf. |
 |---|---|---|
 | Headings (ATX, setext) | `<h2 id="secondheading">`; id = lower-cased text without spaces/punctuation (MMD label) | strings extracted; id rule inferred |
-| Lists | MMD rules: nesting needs 4 spaces; later items keep the first list's type; loose if blank lines separate items | AX-confirmed on the sample |
+| Lists | CommonMark/GFM rules since 2026-10-20 (Dora's request; iA's MMD rules nested only at 4 spaces and kept the first list's type): content starts where the item's text does, so `- ` nests at 2 spaces; a change of bullet or of `.`/`)` starts a new list; `<ol start="N">`; loose if blank lines separate items | — |
+| Alerts (Draft addition, 2026-10-20) | `> [!NOTE]` / TIP / IMPORTANT / WARNING / CAUTION → GitHub's `<div class="markdown-alert markdown-alert-note"><p class="markdown-alert-title"><svg class="octicon mr-2">…</svg>Note</p>…</div>`; colours from github-markdown-css in base.css. A blank line ends a blockquote (CommonMark), so adjacent quotes no longer merge | — |
+| Definition lists (Draft addition) | term lines, then `: definition` → `<dl><dt><dd>` (MMD / PHP Markdown Extra) | — |
+| Sub / superscript, emoji (Draft addition) | `~sub~` → `<sub>`, `^sup^` → `<sup>` (no spaces inside); `:shortcode:` → the emoji, from gemoji (`Resources/Emoji/shortcodes.tsv`) | — |
 | Task lists | `<li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled[ checked]>` | extracted |
 | Footnotes | `<sup><a href="#fnN" id="fnrN" title="see footnote" class="footnote">N</a></sup>`; `<div class="footnotes"><hr /><ol><li id="fnN">… <a href="#fnrN" title="return to article" class="reversefootnote">&#8617;&#xFE0E;</a>`; inline `^[…]` too | extracted (`fn%s`/`fnr%s`; the exact id text is inferred) |
 | Highlight / strike | `<mark>`, `<del>` | extracted |
@@ -107,7 +110,7 @@ So Draft uses a small in-repo renderer (`PreviewRenderer.swift`) that follows Mu
 | Mermaid (Draft addition, 2026-10-20, Dora's request) | ```` ```mermaid ```` stays `<pre><code class="mermaid">`; `Template.updateMermaid()` draws it with Pele (`Kit/Pele.js`, obsidianmd/pele 1.7.0) into a `div.mermaid-diagram` after the `<code>`, which the CSS then hides. Colours come from `--page` / `--text` (a palette overrides both). A source with an error shows Pele's error instead of the diagram. HTML/PDF export not yet checked | — |
 | Front matter | a leading YAML block is not rendered | inferred |
 
-Not implemented: MMD metadata, smart quotes, CriticMarkup, citations/glossary, abbreviations, definition lists, sub/superscript, hashtag links (iA has `hashtagPreviewOutput` settings; default unknown).
+Not implemented: MMD metadata, smart quotes, CriticMarkup, citations/glossary, abbreviations, hashtag links (iA has `hashtagPreviewOutput` settings; default unknown).
 
 Why in-repo: an SPM dependency (swift-cmark) would need Package.swift and gives CommonMark lists, which do not match iA; a JS renderer in the page would also be CommonMark and would need the same MMD patches. The renderer is ~900 lines, runs on a background queue, and renders the sample in ~2 ms.
 

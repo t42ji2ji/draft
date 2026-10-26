@@ -76,7 +76,7 @@ final class PaletteSplitView: NSSplitView {
 }
 
 // A button with the hand cursor, also where the editor's I-beam lies underneath.
-final class HandButton: NSButton {
+class HandButton: NSButton {
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if !trackingAreas.contains(where: { $0.owner === self }) {

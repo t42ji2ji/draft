@@ -25,7 +25,13 @@ enum Markdown {
         (#"</?[A-Za-z][^>\n]*>"#, [(0, .syntax)]),                                  // HTML
         (#"(?<![\p{L}\p{N}_#&/])#[\p{L}\p{N}_][\p{L}\p{N}_\-]*"#, [(0, .hashtag)]),
         (#"^[ \t]*(?:[-*+]|\d+\.)[ \t]+\[[xX]\][ \t].*"#, [(0, .taskDone)]),
+        (#"^[ \t]*>[ \t]*(\[![A-Za-z]+\])[ \t]*$"#, [(1, .syntax)]),                     // GitHub alert: > [!NOTE]
+        (#"^[ ]{0,3}(:)[ \t]+"#, [(1, .syntax)]),                                         // definition
+        (#"(?<![~\\])(~)(?=[^\s~])[^\s~]+(~)(?!~)"#, [(1, .syntax), (2, .syntax)]),      // ~sub~
+        (#"(?<![\\^])(\^)(?=[^\s^\[])[^\s^]+(\^)"#, [(1, .syntax), (2, .syntax)]),     // ^sup^
     ].map { (try! NSRegularExpression(pattern: $0.0, options: [.anchorsMatchLines]), $0.1) }
+
+    private static let shortcode = try! NSRegularExpression(pattern: #":([a-z0-9_+\-]+):"#)
 
     // Spans excluded from syntax highlight and style check.
     static let unchecked: Set<Kind> = [.syntax, .url, .autolink, .code]
@@ -54,6 +60,11 @@ enum Markdown {
                     result.append((match.range(at: g), kind))
                 }
             }
+        }
+        // :emoji: shortcodes GitHub knows (Emoji.swift).
+        shortcode.enumerateMatches(in: string, range: range) { match, _, _ in
+            guard let match, Emoji.shortcodes[(string as NSString).substring(with: match.range(at: 1))] != nil else { return }
+            result.append((match.range, .syntax))
         }
         return result
     }

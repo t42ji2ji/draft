@@ -2,8 +2,9 @@ import Foundation
 
 // Markdown → HTML body, shaped like iA Writer 8's preview output (docs/preview.md §3).
 // iA renders with a modified MultiMarkdown 6 inside Kit.framework; the tag strings below are the ones
-// found in that binary. List and block rules follow MultiMarkdown, not CommonMark: a nested list needs
-// four spaces, and a list keeps its first marker type when later items switch between `-` and `1.`.
+// found in that binary. Block rules follow MultiMarkdown, except lists, which follow CommonMark/GFM (Dora, 2026-10-20):
+// an item's content starts where its text does, so two spaces nest under `- `, and switching between `-`, `*`, `1.`
+// starts a new list. Also GitHub's alerts (`> [!NOTE]`), definition lists, ~sub~/^sup^ and :emoji: shortcodes.
 struct PreviewRenderer {
     /// Folder of the document; content blocks (`/image.png`) and relative images resolve against it.
     var baseURL: URL?
@@ -200,9 +201,13 @@ private struct State {
                         inner.append(Line(text: String(rest), number: l.number)); i += 1
                     } else if !l.isBlank, !(inner.last?.isBlank ?? true), !startsBlock(l) {
                         inner.append(l); i += 1  // lazy continuation
-                    } else if l.isBlank, i + 1 < lines.count, lines[i + 1].text.trimmingCharacters(in: .whitespaces).hasPrefix(">") {
-                        inner.append(Line(text: "", number: l.number)); i += 1
-                    } else { break }
+                    } else { break }  // a blank line ends the quote (CommonMark), so `> [!NOTE]` after one starts its own
+                }
+                if let m = inner.first.flatMap({ Rx.alert.firstMatch($0.text) }), let kind = Self.alerts[m[1].lowercased()] {
+                    let body = blocks(Array(inner.dropFirst()), topLevel: false)
+                    out.append("<div class=\"markdown-alert markdown-alert-\(m[1].lowercased())\"\(a)>\n<p class=\"markdown-alert-title\">"
+                        + kind.icon + kind.title + "</p>\n" + body + "\n</div>")
+                    continue
                 }
                 out.append("<blockquote\(a)>\n" + blocks(inner, topLevel: false) + "\n</blockquote>")
                 continue
@@ -245,6 +250,12 @@ private struct State {
                 while i < lines.count, !lines[i].isBlank { raw.append(lines[i].text); i += 1 }
                 out.append(raw.joined(separator: "\n"))
                 continue
+            }
+
+            // Definition list
+            if line.indent < 4, let (html, next) = definitionList(lines, from: i, attr: a) {
+                out.append(html)
+                i = next; continue
             }
 
             // Paragraph (or setext heading)
@@ -316,11 +327,15 @@ private struct State {
     // MARK: Lists
 
     private mutating func list(_ lines: [Line], from start: Int, attr a: String) -> (String, Int) {
-        let ordered = Rx.orderedItem.matches(lines[start].text)
+        let marker = Rx.listItem.firstMatch(lines[start].text)![1]
+        let ordered = marker.first!.isNumber
+        // A list ends where the bullet character, or an ordered list's `.` / `)`, changes.
+        let kind = ordered ? String(marker.last!) : marker
         var items: [[Line]] = []
         var loose = false
         var i = start
         var sawBlank = false
+        var column = 0  // where the current item's content starts; lines indented this far belong to it
         while i < lines.count {
             let l = lines[i]
             if l.isBlank {
@@ -329,20 +344,26 @@ private struct State {
                 items[items.count - 1].append(l)
                 i += 1; continue
             }
-            if l.indent < 4, let m = Rx.listItem.firstMatch(l.text), !Rx.hr.matches(l.text) {
-                if sawBlank, !items.isEmpty { loose = true }
-                sawBlank = false
-                // Content column: marker width, at most 4 (MultiMarkdown strips one tab stop).
-                items.append([Line(text: String(l.text.dropFirst(m[0].count)), number: l.number)])
-                i += 1; continue
-            }
-            if l.indent >= 4 {
+            if l.indent >= column, !items.isEmpty {
                 if sawBlank { loose = true }
                 sawBlank = false
-                items[items.count - 1].append(l.dropping(4))
+                items[items.count - 1].append(l.dropping(column))
                 i += 1; continue
             }
-            if sawBlank { break }       // unindented text after a blank line ends the list
+            if let m = Rx.listItem.firstMatch(l.text), !Rx.hr.matches(l.text) {
+                guard (m[1].first!.isNumber ? String(m[1].last!) : m[1]) == kind else { break }
+                if sawBlank, !items.isEmpty { loose = true }
+                sawBlank = false
+                let markerEnd = l.indent + m[1].count
+                let spaces = Line(text: String(m[0].drop { $0 == " " }.dropFirst(m[1].count)) + "x", number: 0).indent
+                // One to four spaces after the marker set the content column; none or more than four count as one.
+                let gap = (1...4).contains(spaces) ? spaces : 1
+                column = markerEnd + gap
+                let rest = String(l.text.dropFirst(m[0].count))
+                items.append([Line(text: spaces > 4 ? String(repeating: " ", count: spaces - 1) + rest : rest, number: l.number)])
+                i += 1; continue
+            }
+            if sawBlank { break }       // text indented less than the item, after a blank line, ends the list
             if startsBlock(l) { break }
             items[items.count - 1].append(l)  // lazy continuation
             i += 1
@@ -351,7 +372,8 @@ private struct State {
         for k in items.indices { while items[k].last?.isBlank == true { items[k].removeLast() } }
         if !loose { loose = items.contains { item in item.dropLast().contains(where: \.isBlank) && item.contains(where: { $0.indent == 0 && !$0.isBlank && $0.number != item[0].number }) } }
 
-        var html = ordered ? "<ol\(a)>\n" : "<ul\(a)>\n"
+        let first = Int(marker.dropLast()) ?? 1
+        var html = ordered ? (first == 1 ? "<ol\(a)>\n" : "<ol start=\"\(first)\"\(a)>\n") : "<ul\(a)>\n"
         for var item in items {
             var checkbox: String?
             if let m = Rx.task.firstMatch(item[0].text) {
@@ -369,6 +391,50 @@ private struct State {
         }
         html += ordered ? "</ol>" : "</ul>"
         return (html, i)
+    }
+
+    // MultiMarkdown / PHP Markdown Extra: one or more term lines, then `: definition` lines. A definition goes on in
+    // the lines under it, and after a blank line in lines indented four spaces. Another term after a blank line
+    // continues the list.
+    private mutating func definitionList(_ lines: [Line], from start: Int, attr a: String) -> (String, Int)? {
+        var html = "", i = start
+        while true {
+            var j = i
+            while j < lines.count, !lines[j].isBlank, !Rx.definition.matches(lines[j].text) { j += 1 }
+            guard j > i, j < lines.count, Rx.definition.matches(lines[j].text) else { break }
+            html += lines[i..<j].map { "<dt>" + inline($0.text.trimmingCharacters(in: .whitespaces)) + "</dt>\n" }.joined()
+            i = j
+            while i < lines.count, let m = Rx.definition.firstMatch(lines[i].text) {
+                var body = [Line(text: m[1], number: lines[i].number)]
+                i += 1
+                while i < lines.count {
+                    let l = lines[i]
+                    if l.isBlank, i + 1 < lines.count, lines[i + 1].indent >= 4 { body.append(l); i += 1; continue }
+                    if l.isBlank || Rx.definition.matches(l.text) { break }
+                    body.append(l.indent >= 4 ? l.dropping(4) : l); i += 1
+                }
+                html += "<dd>" + unwrapParagraphs(blocks(body, topLevel: false)) + "</dd>\n"
+            }
+            var k = i
+            while k < lines.count, lines[k].isBlank { k += 1 }
+            var t = k
+            while t < lines.count, !lines[t].isBlank, !Rx.definition.matches(lines[t].text) { t += 1 }
+            guard k > i, t > k, t < lines.count, Rx.definition.matches(lines[t].text) else { break }
+            i = k
+        }
+        return html.isEmpty ? nil : ("<dl\(a)>\n" + html + "</dl>", i)
+    }
+
+    // GitHub's alerts: title and Octicon (MIT, © GitHub) for each `> [!KIND]`.
+    static let alerts: [String: (title: String, icon: String)] = [
+        "note": ("Note", octicon("M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z")),
+        "tip": ("Tip", octicon("M8 1.5c-2.363 0-4 1.69-4 3.75 0 .984.424 1.625.984 2.304l.214.253c.223.264.47.556.673.848.284.411.537.896.621 1.49a.75.75 0 0 1-1.484.211c-.04-.282-.163-.547-.37-.847a8.456 8.456 0 0 0-.542-.68c-.084-.1-.173-.205-.268-.32C3.201 7.75 2.5 6.766 2.5 5.25 2.5 2.31 4.863 0 8 0s5.5 2.31 5.5 5.25c0 1.516-.701 2.5-1.328 3.259-.095.115-.184.22-.268.319-.207.245-.383.453-.541.681-.208.3-.33.565-.37.847a.751.751 0 0 1-1.485-.212c.084-.593.337-1.078.621-1.489.203-.292.45-.584.673-.848.075-.088.147-.173.213-.253.561-.679.985-1.32.985-2.304 0-2.06-1.637-3.75-4-3.75ZM5.75 12h4.5a.75.75 0 0 1 0 1.5h-4.5a.75.75 0 0 1 0-1.5ZM6 15.25a.75.75 0 0 1 .75-.75h2.5a.75.75 0 0 1 0 1.5h-2.5a.75.75 0 0 1-.75-.75Z")),
+        "important": ("Important", octicon("M0 1.75C0 .784.784 0 1.75 0h12.5C15.216 0 16 .784 16 1.75v9.5A1.75 1.75 0 0 1 14.25 13H8.06l-2.573 2.573A1.458 1.458 0 0 1 3 14.543V13H1.75A1.75 1.75 0 0 1 0 11.25Zm1.75-.25a.25.25 0 0 0-.25.25v9.5c0 .138.112.25.25.25h2a.75.75 0 0 1 .75.75v2.19l2.72-2.72a.749.749 0 0 1 .53-.22h6.5a.25.25 0 0 0 .25-.25v-9.5a.25.25 0 0 0-.25-.25Zm7 2.25v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 9a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z")),
+        "warning": ("Warning", octicon("M6.457 1.047c.659-1.234 2.427-1.234 3.086 0l6.082 11.378A1.75 1.75 0 0 1 14.082 15H1.918a1.75 1.75 0 0 1-1.543-2.575Zm1.763.707a.25.25 0 0 0-.44 0L1.698 13.132a.25.25 0 0 0 .22.368h12.164a.25.25 0 0 0 .22-.368Zm.53 3.996v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 11a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z")),
+        "caution": ("Caution", octicon("M4.47.22A.749.749 0 0 1 5 0h6c.199 0 .389.079.53.22l4.25 4.25c.141.14.22.331.22.53v6a.749.749 0 0 1-.22.53l-4.25 4.25A.749.749 0 0 1 11 16H5a.749.749 0 0 1-.53-.22L.22 11.53A.749.749 0 0 1 0 11V5c0-.199.079-.389.22-.53Zm.84 1.28L1.5 5.31v5.38l3.81 3.81h5.38l3.81-3.81V5.31L10.69 1.5ZM8 4a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 8 4Zm0 8a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z")),
+    ]
+    private static func octicon(_ path: String) -> String {
+        "<svg class=\"octicon mr-2\" viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" aria-hidden=\"true\"><path d=\"\(path)\"></path></svg>"
     }
 
     // Tight list items hold their text directly; nested blocks follow on the next line.
@@ -695,9 +761,11 @@ private struct InlineParser {
                     let n = state.inlineFootnote(html)
                     text += footnoteRef(n); i = close + 1; continue
                 }
+                if let e = tight("^", from: i + 1) { script("sup", i, e); continue }
                 text += "^"; i += 1
             case "*", "_", "~", "=":
                 var n = 0; while at(i + n) == c { n += 1 }
+                if c == "~", n == 1, let e = tight("~", from: i + 1), at(e + 1) != "~" { script("sub", i, e); continue }
                 if (c == "~" || c == "=") && n < 2 { text.append(c); i += n; continue }
                 let before = at(i - 1), after = at(i + n)
                 let leftFlank = !isSpace(after) && (!isPunct(after) || isSpace(before) || isPunct(before))
@@ -725,6 +793,9 @@ private struct InlineParser {
                     text += "\n"
                 }
                 i += 1
+            case ":":
+                if let e = find(":", from: i + 1), let emoji = Emoji.shortcodes[string(i + 1, e)] { text += emoji; i = e + 1; continue }
+                text += ":"; i += 1
             case "h", "w":
                 if let (url, end) = bareURL() {
                     let href = url.hasPrefix("www.") ? "http://" + url : url
@@ -737,6 +808,23 @@ private struct InlineParser {
         }
         flush()
         return emphasis()
+    }
+
+    // The closing `c` of ~sub~ / ^sup^ (MultiMarkdown, Pandoc): no whitespace inside, not empty.
+    func tight(_ c: Character, from k: Int) -> Int? {
+        var j = k
+        while j < chars.count, chars[j] != c {
+            if chars[j].isWhitespace { return nil }
+            j += chars[j] == "\\" ? 2 : 1
+        }
+        return j > k && j < chars.count ? j : nil
+    }
+
+    mutating func script(_ tag: String, _ a: Int, _ b: Int) {
+        var sub = state
+        text += "<\(tag)>" + sub.inline(string(a + 1, b)) + "</\(tag)>"
+        state = sub
+        i = b + 1
     }
 
     func closingDollar(_ k: Int) -> Int? {
@@ -921,6 +1009,8 @@ private enum Rx {
     static let listItem = R(#"^ {0,3}([*+-]|\d+[.)])(?:[ \t]+|$)"#)
     static let bulletItem = R(#"^ {0,3}[*+-][ \t]+\S"#)
     static let orderedItem = R(#"^ {0,3}\d+[.)]"#)
+    static let alert = R(#"^\[!([A-Za-z]+)\][ \t]*$"#)
+    static let definition = R(#"^ {0,3}:[ \t]+(.*)$"#)
     static let task = R(#"^\[([ xX])\][ \t]+(.*)$"#)
     static let toc = R(#"^\{\{TOC(?::\d+(?:-\d+)?)?\}\}$"#)
     static let tableSeparator = R(#"^ {0,3}\|?[ \t]*:?-+:?[ \t]*(\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$"#)
