@@ -237,6 +237,13 @@ final class AssistantViewController: NSViewController, NSTextViewDelegate {
 
     func focusInput() { view.window?.makeFirstResponder(input) }
 
+    // The editor's "Add to Assistant" button: the card comes back even if it was sent or dismissed.
+    func addSelection() {
+        dismissedSelection = nil
+        selectionChanged()
+        focusInput()
+    }
+
     // A card's state changed outside a button (an edit applied after opening its file).
     func refreshCards() {
         reloadRows()

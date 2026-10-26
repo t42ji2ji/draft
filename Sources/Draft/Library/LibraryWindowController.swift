@@ -23,6 +23,7 @@ final class LibraryWindowController: NSWindowController, NSWindowDelegate, NSTex
     private var outlineLeading: NSLayoutConstraint!
     private static let outlineHiddenKey = "OutlineHidden"
     private let assistant = AssistantViewController()
+    private let selectionButton = HandButton(title: "", target: nil, action: nil)   // floats above a selection
     private let editor = NSViewController()
     private let scrollView = NSScrollView()
     let formatBar = FormatBar()
@@ -240,6 +241,18 @@ final class LibraryWindowController: NSWindowController, NSWindowDelegate, NSTex
             showOutlineButton.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 14),
             showOutlineButton.topAnchor.constraint(equalTo: root.topAnchor, constant: 58),
         ])
+        // Over a selection: a small button that sends it to the assistant.
+        selectionButton.title = L("Add to Assistant")
+        selectionButton.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)
+        selectionButton.imagePosition = .imageLeading
+        selectionButton.bezelStyle = .rounded
+        selectionButton.controlSize = .small
+        selectionButton.font = .systemFont(ofSize: 11)
+        selectionButton.target = self
+        selectionButton.action = #selector(addSelectionToAssistant)
+        selectionButton.isHidden = true
+        selectionButton.sizeToFit()
+        textView.addSubview(selectionButton)
         // The outline floats over the page's left margin instead of taking a column, so opening it doesn't move the text.
         let outlineView = outline.view
         outlineView.translatesAutoresizingMaskIntoConstraints = false
@@ -339,6 +352,31 @@ final class LibraryWindowController: NSWindowController, NSWindowDelegate, NSTex
         } else {
             window?.makeFirstResponder(textView)
         }
+    }
+
+    @objc private func addSelectionToAssistant() {
+        selectionButton.isHidden = true
+        if split.splitViewItems.last?.isCollapsed == true { toggleAssistant(nil) }
+        assistant.addSelection()
+    }
+
+    // Just above the selection's first line (below it when that's off the top), hidden when nothing is selected.
+    private func placeSelectionButton() {
+        let range = textView.selectedRange()
+        guard range.length > 0, let layout = textView.layoutManager, let container = textView.textContainer else {
+            selectionButton.isHidden = true
+            return
+        }
+        let glyphs = layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+        let first = layout.boundingRect(forGlyphRange: NSRange(location: glyphs.location, length: 1), in: container)
+        let all = layout.boundingRect(forGlyphRange: glyphs, in: container)
+        let o = textView.textContainerOrigin
+        let size = selectionButton.frame.size
+        var y = all.minY + o.y - size.height - 4
+        if y < textView.visibleRect.minY { y = all.maxY + o.y + 4 }
+        let x = min(first.minX + o.x, textView.bounds.maxX - size.width - 8)
+        selectionButton.setFrameOrigin(NSPoint(x: x, y: y))
+        selectionButton.isHidden = false
     }
 
     @objc func togglePreview(_ sender: Any?) {
@@ -879,6 +917,7 @@ final class LibraryWindowController: NSWindowController, NSWindowDelegate, NSTex
     }
 
     func textViewDidChangeSelection(_ notification: Notification) {
+        placeSelectionButton()
         guard !loading else { return }
         outline.caretMoved(to: textView.selectedRange().location)
         formatBar.update(block: block(), text: textView.string)

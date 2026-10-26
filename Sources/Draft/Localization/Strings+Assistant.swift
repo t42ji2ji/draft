@@ -15,6 +15,7 @@ extension L10n {
         "Stop": "停止",
         "Remove": "移除",
         "Don't include the selected text": "不要附上選取的文字",
+        "Add to Assistant": "加入 AI 助手",
         "Line %ld": "第 %ld 行",
         "Lines %ld–%ld": "第 %ld–%ld 行",
         "Select text or use @ to point at a document or heading, then ask. Edits the AI proposes come back as cards; nothing changes until you click Apply.":
