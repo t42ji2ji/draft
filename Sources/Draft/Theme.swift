@@ -143,7 +143,11 @@ struct Typography {
         let fit = ceil(available / en)
         let maxMargin: CGFloat = sizeClass == .compact ? 1 : min(floor(fit / 9), 7)
         let preferred: CGFloat = sizeClass == .compact ? 0 : sizeClass == .wide ? 8 : w <= 512 ? 3 : w <= 768 ? 4 : 6
-        let lineWidth = ceil(en * Settings.lineLength) + 10
+        // Line length is counted in the typeface's N even when a local font stands in: a wide N (Songti's is 0.77em
+        // against Mono's 0.6em) would otherwise stretch the column and push the text far to the left.
+        let measure = local == nil ? en
+            : Typography.advance(of: "N", in: Typography.face(face.regular, size: pt, weight: weight, spacing: spacing, cjk: "PingFangTC-Regular"))
+        let lineWidth = ceil(measure * Settings.lineLength) + 10
         let side = max(gutter, floor(max((w - lineWidth - 2 * gutter) / 2, 0)))
         var m = min(preferred, maxMargin)
         while ceil(en * m) < side && m < maxMargin { m += 1 }
