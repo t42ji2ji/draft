@@ -18,6 +18,10 @@ extension L10n {
         "Language:": "語言：",
         "Follow System": "跟隨系統",
         "Keep bars while typing with the sidebar open": "側邊欄開著時，打字不隱藏介面",
+        "Other AI apps:": "其他 AI app：",
+        "Copy Setup Commands": "拷貝設定指令",
+        "Copies the Terminal commands that let Claude Code and Codex read and write your library": "拷貝終端機指令，讓 Claude Code 和 Codex 能讀寫你的文件庫",
+        "Copied": "已拷貝",
 
         // Settings.Typeface, Highlight, CJKEmphasis
         "Monospaced": "等寬",

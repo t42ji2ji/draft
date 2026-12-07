@@ -14,6 +14,7 @@ Draft 是一款安靜、原生的 macOS Markdown 編輯器。每篇文件都是�
 - Live Markdown preview with math, tables, footnotes, task lists, GitHub alerts, definition lists, emoji shortcodes, and Mermaid diagrams
 - HTML and PDF export
 - An optional assistant powered by Claude Code or Codex on your Mac; proposed edits stay reviewable until you apply them
+- Let your own Claude Code, Codex, or other MCP client read and write your library (Settings › Copy Setup Commands)
 - English and Traditional Chinese interface
 
 ## Requirements

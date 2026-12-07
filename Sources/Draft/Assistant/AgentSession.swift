@@ -182,7 +182,7 @@ final class AgentSession {
     // Read-only file tools, plus Draft's propose_edit; nothing else. Reads are not pre-approved, so only the library
     // (the working directory) can be read: Claude Code allows that by default and -p denies the rest.
     private func claudeArguments(system: String) -> [String] {
-        let mcp: [String: Any] = ["mcpServers": [AgentStream.mcpServer: ["command": editServer, "args": ["mcp"]]]]
+        let mcp: [String: Any] = ["mcpServers": [AgentStream.mcpServer: ["command": editServer, "args": ["mcp", "propose"]]]]
         var args = ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
                     "--strict-mcp-config", "--mcp-config", AgentStream.json(mcp),
                     "--tools", "Read,Grep,Glob",
@@ -211,7 +211,7 @@ final class AgentSession {
             args += ["--disable", feature]
         }
         args += ["-c", "\(server).command=\(toml(editServer))",
-                 "-c", "\(server).args=[\"mcp\"]",
+                 "-c", "\(server).args=[\"mcp\", \"propose\"]",
                  "-c", "\(server).default_tools_approval_mode=\"approve\"",
                  "-c", "developer_instructions=\(toml(system))"]
         if !model.isEmpty { args += ["-c", "model=\(toml(model))"] }

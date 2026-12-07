@@ -19,6 +19,7 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
     private let emphasis = NSPopUpButton()
     private let language = NSPopUpButton()
     private let keepBars = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    private let copySetup = NSButton(title: "", target: nil, action: nil)
     private var labels: [(NSTextField, String)] = []   // with their L10n keys, re-read on a language change
     private let previewPane = NSView()
     private let previewScroll = NSScrollView()
@@ -89,6 +90,9 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
         keepBars.target = self
         keepBars.action = #selector(changeKeepBars)
         keepBars.refusesFirstResponder = true
+        copySetup.target = self
+        copySetup.action = #selector(copySetupCommands)
+        copySetup.refusesFirstResponder = true
         let caretRow = NSStackView(views: [caret, caretReset])
         caretRow.spacing = 8
 
@@ -112,6 +116,7 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
             [label("Chinese emphasis:"), emphasis],
             [label("Language:"), language],
             [NSGridCell.emptyContentView, keepBars],
+            [label("Other AI apps:"), copySetup],
         ])
         form.rowSpacing = 10
         form.columnSpacing = 10
@@ -175,6 +180,8 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
         window.title = L("Settings")
         caretReset.title = L("Use Palette's")
         keepBars.title = L("Keep bars while typing with the sidebar open")
+        copySetup.title = L("Copy Setup Commands")
+        copySetup.toolTip = L("Copies the Terminal commands that let Claude Code and Codex read and write your library")
         localFontsHeader.title = L("Fonts on This Mac")
         for (label, key) in labels { label.stringValue = L(key) }
         for (tile, id) in zip(paletteTiles, ["ia"] + Palette.all.map(\.id)) { tile.name = Palette.all.first { $0.id == id }?.title ?? L("System") }
@@ -291,6 +298,15 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
     @objc private func changeEmphasis() { Settings.cjkEmphasis = Settings.CJKEmphasis(rawValue: emphasis.indexOfSelectedItem) ?? .marks }
 
     @objc private func changeKeepBars() { UserDefaults.standard.set(keepBars.state == .on, forKey: "KeepBarsWithLibrary") }
+
+    // `Draft mcp` for Claude Code and Codex; whichever isn't installed just fails in Terminal.
+    @objc private func copySetupCommands() {
+        let exe = "'" + (Bundle.main.executablePath ?? "/Applications/Draft.app/Contents/MacOS/Draft").replacingOccurrences(of: "'", with: "'\\''") + "'"
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString("claude mcp add --scope user draft -- \(exe) mcp\ncodex mcp add draft -- \(exe) mcp\n", forType: .string)
+        copySetup.title = L("Copied")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.copySetup.title = L("Copy Setup Commands") }
+    }
 
     @objc private func changeLanguage() { L10n.language = L10n.Language(rawValue: language.indexOfSelectedItem) ?? .system }
 

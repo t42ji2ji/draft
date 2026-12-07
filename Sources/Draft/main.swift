@@ -1,8 +1,9 @@
 import AppKit
 
-// The assistant's edit tool runs as `Draft mcp`, spawned by Claude Code or Codex.
+// `Draft mcp`: the library tools other AI apps connect to. `Draft mcp propose`: the assistant panel's edit tool,
+// spawned by the Claude Code or Codex turn the panel runs.
 if CommandLine.arguments.dropFirst().first == "mcp" {
-    EditServer.run()
+    EditServer.run(library: CommandLine.arguments.dropFirst(2).first != "propose")
     exit(0)
 }
 

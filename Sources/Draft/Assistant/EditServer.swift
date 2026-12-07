@@ -1,8 +1,9 @@
 import Foundation
 
-// `Draft mcp`: a minimal MCP server (JSON-RPC 2.0, one object per line on stdio) with the one tool the assistant
-// may change text with. It changes nothing: the panel reads the call from the CLI's stream, shows it as a card,
-// and applies it only when the user confirms.
+// A minimal MCP server (JSON-RPC 2.0, one object per line on stdio).
+// `Draft mcp propose`: the one tool the assistant panel may change text with. It changes nothing: the panel reads
+// the call from the CLI's stream, shows it as a card, and applies it only when the user confirms.
+// `Draft mcp`: LibraryTools, for other AI apps; those write straight to the library.
 enum EditServer {
     static let tools: [[String: Any]] = [[
         "name": "propose_edit",
@@ -23,7 +24,7 @@ enum EditServer {
         ],
     ]]
 
-    static func run() {
+    static func run(library: Bool) {
         while let line = readLine(strippingNewline: true) {
             guard let data = line.data(using: .utf8),
                   let msg = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -31,15 +32,19 @@ enum EditServer {
             let params = msg["params"] as? [String: Any] ?? [:]
             switch method {
             case "initialize":
-                reply(id, ["protocolVersion": params["protocolVersion"] as? String ?? "2025-06-18",
-                           "capabilities": ["tools": [:]],
-                           "serverInfo": ["name": AgentStream.mcpServer, "version": "0.1.0"]])
+                var result: [String: Any] = ["protocolVersion": params["protocolVersion"] as? String ?? "2025-06-18",
+                                             "capabilities": ["tools": [:]],
+                                             "serverInfo": ["name": AgentStream.mcpServer, "version": "0.1.0"]]
+                if library { result["instructions"] = LibraryTools.instructions }
+                reply(id, result)
             case "tools/list":
-                reply(id, ["tools": tools])
+                reply(id, ["tools": library ? LibraryTools.tools : tools])
             case "tools/call":
-                let known = params["name"] as? String == "propose_edit"
-                reply(id, ["content": [["type": "text", "text": known ? "Shown to the user as a card; they will apply or skip it." : "unknown tool"]],
-                           "isError": !known])
+                let name = params["name"] as? String ?? ""
+                let (text, ok) = library
+                    ? LibraryTools.call(name, params["arguments"] as? [String: Any] ?? [:])
+                    : name == "propose_edit" ? ("Shown to the user as a card; they will apply or skip it.", true) : ("unknown tool", false)
+                reply(id, ["content": [["type": "text", "text": text]], "isError": !ok])
             case "ping":
                 reply(id, [:])
             default:
