@@ -142,14 +142,14 @@ final class EditorTextView: NSTextView {
         return ceil(titlebar + 4 + min(typography.en * typography.marginChars, 20))
     }
 
-    private func attributes(hanging: Int, indent: Int = 0) -> [NSAttributedString.Key: Any] {
+    // `hanging`: the width of a heading's "## " (in the bold font, as drawn), so the text after it lines up with the body.
+    private func attributes(hanging: CGFloat, indent: Int = 0) -> [NSAttributedString.Key: Any] {
         let margin = typography.en * typography.marginChars
         let paragraph = NSMutableParagraphStyle()
         paragraph.minimumLineHeight = typography.lineHeight
         paragraph.maximumLineHeight = typography.lineHeight
         paragraph.headIndent = margin + typography.en * CGFloat(indent)
-        paragraph.firstLineHeadIndent = hanging > 0 && CGFloat(hanging) <= typography.marginChars
-            ? margin - typography.en * CGFloat(hanging) : margin
+        paragraph.firstLineHeadIndent = hanging > 0 && hanging <= margin ? margin - hanging : margin
         paragraph.tailIndent = -margin
         paragraph.defaultTabInterval = typography.en * CGFloat(Self.tabWidth)
         paragraph.tabStops = []
@@ -173,7 +173,8 @@ final class EditorTextView: NSTextView {
                 textStorage.setAttributes(self.attributes(hanging: 0), range: enclosing)
                 return
             }
-            let hang = Markdown.hangingMarkerLength(in: self.string, paragraph: enclosing)
+            let marker = NSRange(location: enclosing.location, length: Markdown.hangingMarkerLength(in: self.string, paragraph: enclosing))
+            let hang = marker.length == 0 ? 0 : ceil((ns.substring(with: marker) as NSString).size(withAttributes: [.font: self.typography.boldFont]).width)
             let indent = Markdown.blockMarkerColumns(in: self.string, paragraph: enclosing, tabWidth: Self.tabWidth)
             textStorage.setAttributes(self.attributes(hanging: hang, indent: indent), range: enclosing)
         }
@@ -314,7 +315,7 @@ final class EditorTextView: NSTextView {
                         let level = (self.string as NSString).substring(with: hashes).filter { $0 == "#" }.count
                         layoutManager.addTemporaryAttribute(.foregroundColor, value: NSColor.clear, forCharacterRange: hashes)
                         headingLabels.append(.init(range: NSRange(location: hashes.location, length: level), level: level,
-                                                   color: isFocused(span) ? Theme.text.withAlphaComponent(0.8) : Theme.focusDimSyntax))
+                                                   color: isFocused(span) ? Theme.caret : Theme.caret.withAlphaComponent(0.35)))
                     }
                 case .strong, .emphasis:
                     break
